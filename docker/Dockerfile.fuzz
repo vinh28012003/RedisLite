@@ -1,0 +1,21 @@
+FROM debian:trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev procps \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY src/ src/
+COPY tests/fuzz/ tests/fuzz/
+
+ENV CXX=clang++-19
+ENV SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -g -O1"
+
+RUN mkdir -p /fuzz/bin /fuzz/corpus \
+    && $CXX -std=c++23 $SAN -fsanitize=fuzzer -Isrc tests/fuzz/resp_parse_fuzz.cpp src/resp_parser.cpp -o /fuzz/bin/resp_parse_fuzz \
+    && $CXX -std=c++23 $SAN -fsanitize=fuzzer -Isrc tests/fuzz/resp_roundtrip_fuzz.cpp src/resp_parser.cpp -o /fuzz/bin/resp_roundtrip_fuzz \
+    && $CXX -std=c++23 $SAN -fsanitize=fuzzer -Isrc tests/fuzz/rdb_load_fuzz.cpp src/rdb.cpp src/store.cpp -o /fuzz/bin/rdb_load_fuzz \
+    && $CXX -std=c++23 $SAN -fsanitize=fuzzer -Isrc tests/fuzz/rdb_roundtrip_fuzz.cpp src/rdb.cpp src/store.cpp -o /fuzz/bin/rdb_roundtrip_fuzz \
+    && $CXX -std=c++23 $SAN -fsanitize=fuzzer -Isrc tests/fuzz/command_model_fuzz.cpp src/command.cpp src/store.cpp src/resp_parser.cpp -o /fuzz/bin/command_model_fuzz \
+    && $CXX -std=c++23 $SAN -Isrc src/*.cpp -o /fuzz/bin/redis-lite-asan
+
+WORKDIR /fuzz
